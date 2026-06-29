@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bitácora de Viajes</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --ink:    #0F1B2D;
+    --sand:   #E8DCC8;
+    --coral:  #E85D3B;
+    --paper:  #F7F3EE;
+    --mist:   #B8C4D0;
+    --moss:   #4A7C5E;
+    --gold:   #C9973A;
+    --ink2:   #2A3D52;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-size: 16px; scroll-behavior: smooth; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+
+  /* ── SETUP SCREEN ── */
+  #setup-screen {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ink);
+    padding: 2rem;
+  }
+  .setup-card {
+    background: var(--paper);
+    border-radius: 4px;
+    padding: 3rem;
+    max-width: 460px;
+    width: 100%;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.05), 0 32px 80px rgba(0,0,0,.5);
+  }
+  .setup-card h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: 2rem;
+    margin-bottom: .5rem;
+    color: var(--ink);
+  }
+  .setup-card p { color: var(--ink2); font-size: .9rem; margin-bottom: 2rem; line-height: 1.6; }
+  .setup-steps { display: flex; flex-direction: column; gap: 1rem; }
+  .setup-steps label { font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink2); display: block; margin-bottom: .3rem; }
+  .setup-steps input {
+    width: 100%;
+    padding: .75rem 1rem;
+    border: 1.5px solid var(--sand);
+    border-radius: 2px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .8rem;
+    background: white;
+    color: var(--ink);
+    outline: none;
+    transition: border-color .2s;
+  }
+  .setup-steps input:focus { border-color: var(--coral); }
+  .btn-primary {
+    background: var(--coral);
+    color: white;
+    border: none;
+    padding: .85rem 1.5rem;
+    border-radius: 2px;
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: .9rem;
+    cursor: pointer;
+    width: 100%;
+    transition: opacity .2s, transform .1s;
+    letter-spacing: .02em;
+  }
+  .btn-primary:hover { opacity: .9; }
+  .btn-primary:active { transform: scale(.99); }
+  .setup-hint {
+    font-size: .78rem;
+    color: var(--ink2);
+    margin-top: .5rem;
+    line-height: 1.5;
+  }
+  .setup-hint a { color: var(--coral); text-decoration: none; }
+  .setup-hint a:hover { text-decoration: underline; }
+  #setup-error { color: #c0392b; font-size: .82rem; margin-top: .5rem; display: none; }
+
+  /* ── MAIN APP ── */
+  #app { display: none; }
+
+  /* ── HEADER ── */
+  header {
+    background: var(--ink);
+    padding: 1.25rem 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    gap: 1rem;
+  }
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.35rem;
+    color: var(--paper);
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    white-space: nowrap;
+  }
+  .logo span { color: var(--coral); }
+  .header-actions { display: flex; gap: .75rem; align-items: center; }
+  .btn-add {
+    background: var(--coral);
+    color: white;
+    border: none;
+    padding: .55rem 1.1rem;
+    border-radius: 2px;
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex; align-items: center; gap: .4rem;
+    transition: opacity .2s;
+  }
+  .btn-add:hover { opacity: .85; }
+  .btn-secondary {
+    background: transparent;
+    color: var(--mist);
+    border: 1.5px solid var(--ink2);
+    padding: .5rem .9rem;
+    border-radius: 2px;
+    font-size: .8rem;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .btn-secondary:hover { border-color: var(--mist); color: var(--paper); }
+
+  /* ── STATS BAR ── */
+  .stats-bar {
+    background: var(--ink2);
+    padding: 1rem 2rem;
+    display: flex;
+    gap: 2.5rem;
+    overflow-x: auto;
+    border-bottom: 1px solid rgba(255,255,255,.05);
+  }
+  .stat-item { text-align: center; white-space: nowrap; }
+  .stat-num {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.6rem;
+    color: var(--sand);
+    display: block;
+    line-height: 1;
+  }
+  .stat-label { font-size: .65rem; color: var(--mist); text-transform: uppercase; letter-spacing: .1em; margin-top: .2rem; }
+  .stat-divider { width: 1px; background: rgba(255,255,255,.08); flex-shrink: 0; }
+
+  /* ── MAIN LAYOUT ── */
+  .main { padding: 2rem; max-width: 1100px; margin: 0 auto; }
+
+  /* ── YEAR SECTION ── */
+  .year-section { margin-bottom: 3rem; }
+  .year-header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: .75rem;
+    border-bottom: 2px solid var(--sand);
+  }
+  .year-label {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.8rem;
+    color: var(--ink);
+    line-height: 1;
+  }
+  .year-count {
+    font-size: .78rem;
+    color: var(--ink2);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    font-weight: 500;
+  }
+  .year-days {
+    margin-left: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .8rem;
+    color: var(--coral);
+    font-weight: 500;
+  }
+
+  /* ── TRIP GRID ── */
+  .trips-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
+  }
+
+  /* ── TRIP CARD ── */
+  .trip-card {
+    background: white;
+    border: 1.5px solid var(--sand);
+    border-radius: 2px;
+    padding: 1.25rem;
+    position: relative;
+    transition: box-shadow .2s, transform .2s;
+    cursor: pointer;
+  }
+  .trip-card:hover {
+    box-shadow: 0 8px 24px rgba(15,27,45,.1);
+    transform: translateY(-2px);
+  }
+  .trip-card-flag {
+    font-size: 1.6rem;
+    margin-bottom: .5rem;
+    display: block;
+  }
+  .trip-card-dest {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.1rem;
+    color: var(--ink);
+    margin-bottom: .2rem;
+  }
+  .trip-card-country {
+    font-size: .75rem;
+    color: var(--ink2);
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    margin-bottom: .75rem;
+  }
+  .trip-card-dates {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .72rem;
+    color: var(--mist);
+    margin-bottom: .65rem;
+  }
+  .trip-card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: .75rem;
+    padding-top: .75rem;
+    border-top: 1px solid var(--sand);
+  }
+  .trip-days-badge {
+    background: var(--coral);
+    color: white;
+    font-size: .7rem;
+    font-weight: 700;
+    padding: .2rem .5rem;
+    border-radius: 1px;
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: .03em;
+  }
+  .trip-type-tag {
+    font-size: .68rem;
+    color: var(--ink2);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+  }
+  .trip-notes {
+    font-size: .78rem;
+    color: var(--ink2);
+    line-height: 1.5;
+    font-style: italic;
+    margin-bottom: .75rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .trip-card-actions {
+    position: absolute;
+    top: .75rem; right: .75rem;
+    display: none;
+    gap: .3rem;
+  }
+  .trip-card:hover .trip-card-actions { display: flex; }
+  .icon-btn {
+    background: var(--paper);
+    border: 1px solid var(--sand);
+    border-radius: 2px;
+    width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    font-size: .85rem;
+    transition: background .15s;
+  }
+  .icon-btn:hover { background: var(--sand); }
+  .icon-btn.danger:hover { background: #fde8e4; }
+
+  /* ── EMPTY STATE ── */
+  .empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: var(--ink2);
+  }
+  .empty-state .empty-icon { font-size: 3rem; margin-bottom: 1rem; }
+  .empty-state h2 { font-family: 'Playfair Display', serif; font-size: 1.5rem; margin-bottom: .5rem; color: var(--ink); }
+  .empty-state p { font-size: .9rem; line-height: 1.6; }
+
+  /* ── MODAL ── */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(15,27,45,.7);
+    z-index: 200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    backdrop-filter: blur(2px);
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--paper);
+    border-radius: 4px;
+    width: 100%;
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 2rem;
+    position: relative;
+    box-shadow: 0 24px 80px rgba(0,0,0,.4);
+  }
+  .modal h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.5rem;
+    margin-bottom: 1.5rem;
+    color: var(--ink);
+  }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .form-group { display: flex; flex-direction: column; gap: .4rem; }
+  .form-group.full { grid-column: 1/-1; }
+  .form-group label { font-size: .72rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--ink2); }
+  .form-group input,
+  .form-group textarea,
+  .form-group select {
+    padding: .65rem .85rem;
+    border: 1.5px solid var(--sand);
+    border-radius: 2px;
+    font-family: 'Inter', sans-serif;
+    font-size: .88rem;
+    background: white;
+    color: var(--ink);
+    outline: none;
+    transition: border-color .2s;
+    width: 100%;
+  }
+  .form-group input:focus,
+  .form-group textarea:focus,
+  .form-group select:focus { border-color: var(--coral); }
+  .form-group textarea { resize: vertical; min-height: 70px; }
+  .modal-actions { display: flex; gap: .75rem; margin-top: 1.5rem; justify-content: flex-end; }
+  .btn-cancel {
+    background: transparent;
+    border: 1.5px solid var(--sand);
+    color: var(--ink2);
+    padding: .65rem 1.2rem;
+    border-radius: 2px;
+    cursor: pointer;
+    font-size: .88rem;
+    font-weight: 500;
+    transition: all .2s;
+  }
+  .btn-cancel:hover { border-color: var(--ink2); }
+  .btn-save {
+    background: var(--coral);
+    color: white;
+    border: none;
+    padding: .65rem 1.4rem;
+    border-radius: 2px;
+    font-weight: 600;
+    font-size: .88rem;
+    cursor: pointer;
+    transition: opacity .2s;
+  }
+  .btn-save:hover { opacity: .88; }
+  .btn-save:disabled { opacity: .5; cursor: not-allowed; }
+  .modal-close {
+    position: absolute; top: 1rem; right: 1rem;
+    background: none; border: none; font-size: 1.2rem;
+    cursor: pointer; color: var(--mist);
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 2px;
+    transition: background .15s;
+  }
+  .modal-close:hover { background: var(--sand); }
+
+  /* ── CURIOSIDADES ── */
+  .insights-section {
+    background: var(--ink);
+    border-radius: 4px;
+    padding: 1.75rem 2rem;
+    margin-bottom: 2.5rem;
+    color: var(--paper);
+  }
+  .insights-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.1rem;
+    color: var(--sand);
+    margin-bottom: 1.25rem;
+    display: flex; align-items: center; gap: .5rem;
+  }
+  .insights-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1rem;
+  }
+  .insight-card {
+    background: rgba(255,255,255,.05);
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 2px;
+    padding: 1rem;
+  }
+  .insight-card .i-val {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.4rem;
+    color: var(--coral);
+    display: block;
+    line-height: 1.1;
+  }
+  .insight-card .i-label {
+    font-size: .68rem;
+    color: var(--mist);
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    margin-top: .3rem;
+    line-height: 1.4;
+  }
+
+  /* ── LOADING ── */
+  .loading {
+    text-align: center;
+    padding: 3rem;
+    color: var(--ink2);
+    font-size: .9rem;
+  }
+  .spinner {
+    width: 32px; height: 32px;
+    border: 2.5px solid var(--sand);
+    border-top-color: var(--coral);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    margin: 0 auto 1rem;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── TOAST ── */
+  #toast {
+    position: fixed; bottom: 2rem; right: 2rem;
+    background: var(--ink);
+    color: var(--paper);
+    padding: .75rem 1.25rem;
+    border-radius: 2px;
+    font-size: .85rem;
+    font-weight: 500;
+    z-index: 999;
+    transform: translateY(8px);
+    opacity: 0;
+    transition: all .25s;
+    border-left: 3px solid var(--coral);
+    max-width: 280px;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 600px) {
+    header { padding: 1rem; }
+    .logo { font-size: 1.1rem; }
+    .stats-bar { gap: 1.5rem; padding: .75rem 1rem; }
+    .main { padding: 1rem; }
+    .form-grid { grid-template-columns: 1fr; }
+    .form-group.full { grid-column: 1; }
+    .modal { padding: 1.5rem; }
+    .year-label { font-size: 2rem; }
+    .trips-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SETUP SCREEN -->
+<div id="setup-screen">
+  <div class="setup-card">
+    <h1>✈️ Bitácora de Viajes</h1>
+    <p>Conecta tu base de datos Supabase para empezar a registrar y sincronizar tus viajes en todos tus dispositivos de forma gratuita.</p>
+    <div class="setup-steps">
+      <div class="form-group">
+        <label>Supabase Project URL</label>
+        <input id="sb-url" type="text" placeholder="https://xxxxxxxxxxxx.supabase.co" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label>Supabase Anon Key</label>
+        <input id="sb-key" type="text" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." autocomplete="off">
+      </div>
+      <div id="setup-error">❌ <span id="setup-error-msg"></span></div>
+      <button class="btn-primary" id="btn-connect">Conectar y entrar →</button>
+    </div>
+    <p class="setup-hint">
+      ¿No tienes cuenta? Crea tu proyecto gratuito en <a href="https://supabase.com" target="_blank">supabase.com</a> en 2 minutos. La capa gratuita es más que suficiente.<br><br>
+      <strong>URL y Anon Key</strong> → Project Settings → API
+    </p>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <header>
+    <div class="logo">✈ Bitácora <span>de Viajes</span></div>
+    <div class="header-actions">
+      <button class="btn-secondary" id="btn-reset">⚙ Desconectar</button>
+      <button class="btn-add" id="btn-new">＋ Nuevo viaje</button>
+    </div>
+  </header>
+
+  <div class="stats-bar" id="stats-bar">
+    <div class="stat-item"><span class="stat-num" id="s-total">–</span><div class="stat-label">Viajes totales</div></div>
+    <div class="stat-divider"></div>
+    <div class="stat-item"><span class="stat-num" id="s-countries">–</span><div class="stat-label">Países</div></div>
+    <div class="stat-divider"></div>
+    <div class="stat-item"><span class="stat-num" id="s-days">–</span><div class="stat-label">Días viajados</div></div>
+    <div class="stat-divider"></div>
+    <div class="stat-item"><span class="stat-num" id="s-years">–</span><div class="stat-label">Años activos</div></div>
+    <div class="stat-divider"></div>
+    <div class="stat-item"><span class="stat-num" id="s-avg">–</span><div class="stat-label">Días / viaje</div></div>
+  </div>
+
+  <div class="main">
+    <div id="loading" class="loading"><div class="spinner"></div>Cargando tus viajes…</div>
+    <div id="content" style="display:none">
+      <div class="insights-section" id="insights-section" style="display:none">
+        <div class="insights-title">✦ Curiosidades de tu bitácora</div>
+        <div class="insights-grid" id="insights-grid"></div>
+      </div>
+      <div id="years-container"></div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL NUEVO / EDITAR VIAJE -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal">
+    <button class="modal-close" id="modal-close">✕</button>
+    <h2 id="modal-title">Nuevo viaje</h2>
+    <div class="form-grid">
+      <div class="form-group full">
+        <label>Destino principal *</label>
+        <input id="f-dest" type="text" placeholder="Roma, Tokio, Nueva York…">
+      </div>
+      <div class="form-group">
+        <label>País *</label>
+        <input id="f-country" type="text" placeholder="Italia">
+      </div>
+      <div class="form-group">
+        <label>Emoji bandera</label>
+        <input id="f-flag" type="text" placeholder="🇮🇹" maxlength="4">
+      </div>
+      <div class="form-group">
+        <label>Fecha inicio *</label>
+        <input id="f-start" type="date">
+      </div>
+      <div class="form-group">
+        <label>Fecha fin *</label>
+        <input id="f-end" type="date">
+      </div>
+      <div class="form-group full">
+        <label>Tipo de viaje</label>
+        <select id="f-type">
+          <option value="Vacaciones">Vacaciones</option>
+          <option value="Trabajo">Trabajo</option>
+          <option value="Escapada">Escapada</option>
+          <option value="Familiar">Familiar</option>
+          <option value="Aventura">Aventura</option>
+          <option value="Cultural">Cultural</option>
+          <option value="Playa">Playa</option>
+          <option value="Montaña">Montaña</option>
+          <option value="City break">City break</option>
+          <option value="Road trip">Road trip</option>
+          <option value="Otro">Otro</option>
+        </select>
+      </div>
+      <div class="form-group full">
+        <label>Notas / recuerdo especial</label>
+        <textarea id="f-notes" placeholder="Lo mejor fue…"></textarea>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="modal-cancel">Cancelar</button>
+      <button class="btn-save" id="modal-save">Guardar viaje</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'travel_sb_creds';
+let supabase = null;
+let allTrips = [];
+let editingId = null;
+
+// ── INIT ──────────────────────────────────────────────
+async function init() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    const { url, key } = JSON.parse(saved);
+    await connectSupabase(url, key, true);
+  }
+}
+
+async function connectSupabase(url, key, silent = false) {
+  try {
+    supabase = window.supabase.createClient(url, key);
+    await ensureTable();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ url, key }));
+    document.getElementById('setup-screen').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    loadTrips();
+  } catch(e) {
+    if (!silent) showSetupError('No se pudo conectar. Revisa la URL y la clave. ' + e.message);
+    else localStorage.removeItem(STORAGE_KEY);
+  }
+}
+
+async function ensureTable() {
+  // Try to query; if it fails it means the table doesn't exist
+  const { error } = await supabase.from('trips').select('id').limit(1);
+  if (error && error.code === '42P01') {
+    // Table doesn't exist → create it via RPC (won't work without admin, so show instructions)
+    throw new Error('La tabla "trips" no existe. Créala en Supabase SQL Editor (ver instrucciones abajo).');
+  }
+  if (error && !error.message.includes('JWT')) throw error;
+}
+
+// ── DATA ──────────────────────────────────────────────
+async function loadTrips() {
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('content').style.display = 'none';
+  try {
+    const { data, error } = await supabase.from('trips').select('*').order('start_date', { ascending: false });
+    if (error) throw error;
+    allTrips = data || [];
+    renderAll();
+  } catch(e) {
+    document.getElementById('loading').innerHTML = `
+      <p style="color:#c0392b;font-size:.9rem;max-width:500px;margin:0 auto;line-height:1.7">
+        <strong>Error al cargar:</strong> ${e.message}<br><br>
+        <strong>Crea la tabla en Supabase → SQL Editor:</strong><br>
+        <code style="display:block;background:#f0eee8;padding:1rem;border-radius:2px;font-size:.78rem;text-align:left;margin-top:.5rem;line-height:1.8">
+        CREATE TABLE trips (<br>
+        &nbsp;&nbsp;id UUID DEFAULT gen_random_uuid() PRIMARY KEY,<br>
+        &nbsp;&nbsp;destination TEXT NOT NULL,<br>
+        &nbsp;&nbsp;country TEXT NOT NULL,<br>
+        &nbsp;&nbsp;flag TEXT,<br>
+        &nbsp;&nbsp;start_date DATE NOT NULL,<br>
+        &nbsp;&nbsp;end_date DATE NOT NULL,<br>
+        &nbsp;&nbsp;trip_type TEXT DEFAULT 'Vacaciones',<br>
+        &nbsp;&nbsp;notes TEXT,<br>
+        &nbsp;&nbsp;created_at TIMESTAMPTZ DEFAULT now()<br>
+        );<br>
+        ALTER TABLE trips ENABLE ROW LEVEL SECURITY;<br>
+        CREATE POLICY "public_all" ON trips FOR ALL USING (true) WITH CHECK (true);
+        </code>
+        Luego recarga la página.
+      </p>`;
+  }
+}
+
+function renderAll() {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('content').style.display = 'block';
+  renderStats();
+  renderInsights();
+  renderYears();
+}
+
+function calcDays(trip) {
+  const ms = new Date(trip.end_date) - new Date(trip.start_date);
+  return Math.max(1, Math.round(ms / 86400000) + 1);
+}
+
+function fmtDate(d) {
+  const dt = new Date(d + 'T12:00:00');
+  return dt.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function renderStats() {
+  const total = allTrips.length;
+  const countries = new Set(allTrips.map(t => t.country)).size;
+  const days = allTrips.reduce((s, t) => s + calcDays(t), 0);
+  const years = new Set(allTrips.map(t => new Date(t.start_date + 'T12:00:00').getFullYear())).size;
+  const avg = total ? (days / total).toFixed(1) : '–';
+  document.getElementById('s-total').textContent = total;
+  document.getElementById('s-countries').textContent = countries;
+  document.getElementById('s-days').textContent = days;
+  document.getElementById('s-years').textContent = years;
+  document.getElementById('s-avg').textContent = avg;
+}
+
+function renderInsights() {
+  if (!allTrips.length) {
+    document.getElementById('insights-section').style.display = 'none';
+    return;
+  }
+  document.getElementById('insights-section').style.display = 'block';
+
+  const insights = [];
+
+  // Año más viajero
+  const byYear = {};
+  allTrips.forEach(t => {
+    const y = new Date(t.start_date + 'T12:00:00').getFullYear();
+    byYear[y] = (byYear[y] || 0) + 1;
+  });
+  const bestYear = Object.entries(byYear).sort((a,b) => b[1]-a[1])[0];
+  if (bestYear) insights.push({ val: bestYear[0], label: 'Año más viajero\n(' + bestYear[1] + ' viajes)' });
+
+  // País más visitado
+  const byCountry = {};
+  allTrips.forEach(t => { byCountry[t.country] = (byCountry[t.country] || 0) + 1; });
+  const topCountry = Object.entries(byCountry).sort((a,b) => b[1]-a[1])[0];
+  if (topCountry) insights.push({ val: topCountry[0], label: 'País más visitado\n(' + topCountry[1] + ' vez/veces)' });
+
+  // Viaje más largo
+  const longest = allTrips.reduce((m, t) => calcDays(t) > calcDays(m) ? t : m, allTrips[0]);
+  if (longest) insights.push({ val: calcDays(longest) + 'd', label: 'Viaje más largo\n' + longest.destination });
+
+  // Mes favorito
+  const byMonth = {};
+  const mnames = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  allTrips.forEach(t => {
+    const m = new Date(t.start_date + 'T12:00:00').getMonth();
+    byMonth[m] = (byMonth[m] || 0) + 1;
+  });
+  const topMonth = Object.entries(byMonth).sort((a,b) => b[1]-a[1])[0];
+  if (topMonth) insights.push({ val: mnames[topMonth[0]], label: 'Mes favorito para viajar' });
+
+  // Tipo favorito
+  const byType = {};
+  allTrips.forEach(t => { byType[t.trip_type] = (byType[t.trip_type] || 0) + 1; });
+  const topType = Object.entries(byType).sort((a,b) => b[1]-a[1])[0];
+  if (topType) insights.push({ val: topType[0], label: 'Tipo de viaje favorito' });
+
+  // Total días fuera
+  const totalDays = allTrips.reduce((s, t) => s + calcDays(t), 0);
+  const weeks = (totalDays / 7).toFixed(1);
+  insights.push({ val: weeks + 'sem', label: 'Total en semanas viajadas' });
+
+  document.getElementById('insights-grid').innerHTML = insights.map(i =>
+    `<div class="insight-card"><span class="i-val">${i.val}</span><div class="i-label">${i.label.replace(/\n/g,'<br>')}</div></div>`
+  ).join('');
+}
+
+function renderYears() {
+  const container = document.getElementById('years-container');
+  if (!allTrips.length) {
+    container.innerHTML = `<div class="empty-state">
+      <div class="empty-icon">🗺️</div>
+      <h2>Tu bitácora está vacía</h2>
+      <p>Añade tu primer viaje y empieza a construir el registro de tus aventuras.</p>
+    </div>`;
+    return;
+  }
+  const grouped = {};
+  allTrips.forEach(t => {
+    const y = new Date(t.start_date + 'T12:00:00').getFullYear();
+    if (!grouped[y]) grouped[y] = [];
+    grouped[y].push(t);
+  });
+  const years = Object.keys(grouped).sort((a,b) => b-a);
+  container.innerHTML = years.map(year => {
+    const trips = grouped[year];
+    const totalDays = trips.reduce((s, t) => s + calcDays(t), 0);
+    const cards = trips.map(t => tripCard(t)).join('');
+    return `<div class="year-section">
+      <div class="year-header">
+        <span class="year-label">${year}</span>
+        <span class="year-count">${trips.length} viaje${trips.length > 1 ? 's' : ''}</span>
+        <span class="year-days">${totalDays} días</span>
+      </div>
+      <div class="trips-grid">${cards}</div>
+    </div>`;
+  }).join('');
+}
+
+function tripCard(t) {
+  const days = calcDays(t);
+  const flag = t.flag || '🌍';
+  const notes = t.notes ? `<div class="trip-notes">${escHtml(t.notes)}</div>` : '';
+  return `<div class="trip-card" data-id="${t.id}">
+    <div class="trip-card-actions">
+      <button class="icon-btn" onclick="editTrip('${t.id}');event.stopPropagation()">✎</button>
+      <button class="icon-btn danger" onclick="deleteTrip('${t.id}');event.stopPropagation()">✕</button>
+    </div>
+    <span class="trip-card-flag">${flag}</span>
+    <div class="trip-card-dest">${escHtml(t.destination)}</div>
+    <div class="trip-card-country">${escHtml(t.country)}</div>
+    <div class="trip-card-dates">${fmtDate(t.start_date)} → ${fmtDate(t.end_date)}</div>
+    ${notes}
+    <div class="trip-card-footer">
+      <span class="trip-days-badge">${days} día${days > 1 ? 's' : ''}</span>
+      <span class="trip-type-tag">${escHtml(t.trip_type || '')}</span>
+    </div>
+  </div>`;
+}
+
+function escHtml(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── CRUD ──────────────────────────────────────────────
+async function saveTrip() {
+  const dest = document.getElementById('f-dest').value.trim();
+  const country = document.getElementById('f-country').value.trim();
+  const start = document.getElementById('f-start').value;
+  const end = document.getElementById('f-end').value;
+  if (!dest || !country || !start || !end) { showToast('Rellena los campos obligatorios'); return; }
+  if (end < start) { showToast('La fecha fin no puede ser antes del inicio'); return; }
+
+  const btn = document.getElementById('modal-save');
+  btn.disabled = true; btn.textContent = 'Guardando…';
+
+  const payload = {
+    destination: dest,
+    country,
+    flag: document.getElementById('f-flag').value.trim() || null,
+    start_date: start,
+    end_date: end,
+    trip_type: document.getElementById('f-type').value,
+    notes: document.getElementById('f-notes').value.trim() || null,
+  };
+
+  try {
+    if (editingId) {
+      const { error } = await supabase.from('trips').update(payload).eq('id', editingId);
+      if (error) throw error;
+      showToast('Viaje actualizado ✓');
+    } else {
+      const { error } = await supabase.from('trips').insert([payload]);
+      if (error) throw error;
+      showToast('Viaje guardado ✓');
+    }
+    closeModal();
+    loadTrips();
+  } catch(e) {
+    showToast('Error: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Guardar viaje';
+  }
+}
+
+async function deleteTrip(id) {
+  if (!confirm('¿Eliminar este viaje? Esta acción no se puede deshacer.')) return;
+  const { error } = await supabase.from('trips').delete().eq('id', id);
+  if (error) { showToast('Error al eliminar'); return; }
+  showToast('Viaje eliminado');
+  loadTrips();
+}
+
+function editTrip(id) {
+  const t = allTrips.find(x => x.id === id);
+  if (!t) return;
+  editingId = id;
+  document.getElementById('modal-title').textContent = 'Editar viaje';
+  document.getElementById('f-dest').value = t.destination;
+  document.getElementById('f-country').value = t.country;
+  document.getElementById('f-flag').value = t.flag || '';
+  document.getElementById('f-start').value = t.start_date;
+  document.getElementById('f-end').value = t.end_date;
+  document.getElementById('f-type').value = t.trip_type || 'Vacaciones';
+  document.getElementById('f-notes').value = t.notes || '';
+  openModal();
+}
+
+// ── MODAL ─────────────────────────────────────────────
+function openModal() { document.getElementById('modal-overlay').classList.add('open'); }
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  editingId = null;
+  document.getElementById('modal-title').textContent = 'Nuevo viaje';
+  ['f-dest','f-country','f-flag','f-start','f-end','f-notes'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f-type').value = 'Vacaciones';
+}
+
+// ── TOAST ─────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+function showSetupError(msg) {
+  const el = document.getElementById('setup-error');
+  document.getElementById('setup-error-msg').textContent = msg;
+  el.style.display = 'block';
+}
+
+// ── EVENTS ────────────────────────────────────────────
+document.getElementById('btn-connect').addEventListener('click', async () => {
+  document.getElementById('setup-error').style.display = 'none';
+  const url = document.getElementById('sb-url').value.trim();
+  const key = document.getElementById('sb-key').value.trim();
+  if (!url || !key) { showSetupError('Introduce la URL y la clave.'); return; }
+  const btn = document.getElementById('btn-connect');
+  btn.textContent = 'Conectando…'; btn.disabled = true;
+  await connectSupabase(url, key);
+  btn.textContent = 'Conectar y entrar →'; btn.disabled = false;
+});
+
+document.getElementById('btn-new').addEventListener('click', () => { editingId = null; openModal(); });
+document.getElementById('modal-close').addEventListener('click', closeModal);
+document.getElementById('modal-cancel').addEventListener('click', closeModal);
+document.getElementById('modal-save').addEventListener('click', saveTrip);
+document.getElementById('btn-reset').addEventListener('click', () => {
+  if (confirm('¿Desconectar? Tendrás que volver a introducir tus credenciales.')) {
+    localStorage.removeItem(STORAGE_KEY);
+    location.reload();
+  }
+});
+document.getElementById('modal-overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+init();
+</script>
+</body>
+</html>
